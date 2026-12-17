@@ -197,3 +197,80 @@ function icsThursday(today, hhmm, tz) {
     'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Actualizar precios de bencina', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
 }
+
+/* ---------- Boleta: texto devuelto por una IA -> filas ---------- */
+function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+function parseDateAny(s) {
+  s = String(s || '').trim(); var m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+  if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(s))) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + pad2(m[2]) + '-' + pad2(m[1]);
+  return '';
+}
+function parseReceipt(text) {
+  var out = { store: '', date: '', rows: [], errors: [] };
+  String(text).split(/\r?\n/).forEach(function (raw) {
+    var line = raw.trim();
+    if (!line || /^```/.test(line) || /^[-|:\s]+$/.test(line)) return;
+    var h;
+    if ((h = /^(?:tienda|supermercado|local|comercio)\s*:\s*(.+)$/i.exec(line))) { out.store = h[1].trim(); return; }
+    if ((h = /^fecha\s*:\s*(.+)$/i.exec(line))) { out.date = parseDateAny(h[1]); return; }
+    line = line.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '');
+    if (line.charAt(0) === '|') line = line.replace(/^\||\|$/g, '');
+    var f = line.indexOf('|') >= 0 ? line.split('|') : line.indexOf('\t') >= 0 ? line.split('\t') : null;
+    if (f) {
+      f = f.map(function (x) { return x.trim(); });
+      var price = parsePrice(String(f[1] || '').replace(/\s/g, ''));
+      if (!f[0]) return;
+      if (!isFinite(price) || price <= 0) { if (/\d/.test(f[1] || '') || out.rows.length) out.errors.push({ raw: raw.trim(), error: 'Precio no válido' }); return; }
+      var qty = f[2] ? parseFloat(String(f[2]).replace(',', '.').replace(/[^\d.]/g, '')) : 1;
+      if (!(qty > 0)) qty = 1;
+      out.rows.push({ raw: raw.trim(), name: f[0], price: price, qty: qty, cat: f[3] || '', orig: f[4] || '' });
+      return;
+    }
+    var parts = line.split(/\s+/);
+    if (parts.length >= 2) {
+      var p2 = parsePrice(parts[parts.length - 1]);
+      if (isFinite(p2) && p2 > 0) { out.rows.push({ raw: raw.trim(), name: parts.slice(0, -1).join(' '), price: p2, qty: 1, cat: '', orig: '' }); return; }
+    }
+    if (/\d/.test(line)) out.errors.push({ raw: raw.trim(), error: 'No entendí esta línea' });
+  });
+  return out;
+}
+function sizeOfName(name) {
+  var re = /(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|lts|lt|l|un|u|m)(?![a-záéíóúñ])/gi, m, last = null;
+  while ((m = re.exec(name)) !== null) last = m;
+  if (!last) return null;
+  var u = normUnit(last[2]);
+  return { base: +last[1].replace(',', '.') * UNITS[u].k, f: UNITS[u].f, idx: last.index, len: last[0].length };
+}
+function nameTokens(name) {
+  var sz = sizeOfName(name), t = sz ? name.slice(0, sz.idx) + ' ' + name.slice(sz.idx + sz.len) : name;
+  return norm(t).replace(/[^a-z0-9ñ ]/g, ' ').split(' ').filter(function (w) { return w.length > 1; });
+}
+function tokSim(a, b) {
+  if (a === b) return 1;
+  if (Math.min(a.length, b.length) >= 3 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return 0.8;
+  return 0;
+}
+function nameScore(A, B) {
+  if (!A.length || !B.length) return 0;
+  var s1 = 0, s2 = 0;
+  A.forEach(function (a) { var b = 0; B.forEach(function (x) { b = Math.max(b, tokSim(a, x)); }); s1 += b; });
+  B.forEach(function (x) { var b = 0; A.forEach(function (a) { b = Math.max(b, tokSim(a, x)); }); s2 += b; });
+  return (s1 + s2) / (A.length + B.length);
+}
+function aliasKey(s) { return norm(s).replace(/[^a-z0-9ñ]/g, ''); }
+/* opt.store + opt.orig: texto tal como sale impreso en la boleta; si ya se asoció antes a un producto, coincide al 100% */
+function matchItems(name, items, n, opt) {
+  var A = nameTokens(name), sz = sizeOfName(name), ak = opt && opt.orig ? aliasKey(opt.orig) : '';
+  return items.map(function (it) {
+    if (ak && (it.aliases || []).some(function (a) { return a.s === opt.store && a.t === ak; })) return { it: it, score: 1, alias: true };
+    var sc = nameScore(A, nameTokens(fullName(it)));
+    if (sz && sc > 0) {
+      var f = UNITS[it.unit].f;
+      if (sz.f === f && Math.abs(sz.base - baseQty(it)) < 1e-6) sc = Math.min(1, sc + 0.2);
+      else if (sz.f === f) sc -= 0.3;
+    }
+    return { it: it, score: sc };
+  }).filter(function (x) { return x.score > 0.15; }).sort(function (a, b) { return b.score - a.score; }).slice(0, n || 6);
+}
