@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Precios al día</title>
+<meta name="claude:search" content="Libreta personal de precios de supermercados y bencina en pesos chilenos. Se anotan productos y precios con fecha, se buscan, se comparan por precio unitario con una calculadora, se arma una lista de compra con total por tienda y se comparte por WhatsApp. Incluye ofertas con vigencia, historial de precios y precios de combustibles por estación con aviso de los jueves. Se parece a una app de comparador de precios y lista de compras.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b6e5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Precios">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Precios al día</h1>
+    <div class="status" id="status" role="status">Cargando…</div>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+
+<nav class="tabs" aria-label="Secciones"><div class="wrap" id="tabs"></div></nav>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <header><h2 id="mtitle"></h2><button class="btn link" data-act="m-close" aria-label="Cerrar">Cerrar</button></header>
+    <div class="body" id="mbody"></div>
+    <footer id="mfoot"></footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<div id="boot">
+  <h2>Cargando tus precios…</h2>
+  <p class="muted" id="bootmsg">Un momento.</p>
+  <button class="btn" id="bootlocal" hidden>Usar solo en este navegador</button>
+</div>
+
+<datalist id="dl-names"></datalist>
+<datalist id="dl-cats"></datalist>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
